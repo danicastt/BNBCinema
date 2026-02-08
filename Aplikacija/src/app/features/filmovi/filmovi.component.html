@@ -1,0 +1,183 @@
+<div class="container">
+
+  <!-- ADMIN/OWNER alatke (vidi samo owner) -->
+  <div *ngIf="isOwner" class="admin-toolbar" style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
+    <input
+  type="text"
+  class="search-bar"
+  placeholder="Upiši naslov za import..."
+  [(ngModel)]="importQuery"
+  name="importQuery"
+/>
+    <button class="rezervisi-button" (click)="importExternal()">Importuj iz API-ja</button>
+    <!--<button class="rezervisi-button" (click)="addFilm()">+ Novi film</button> -->
+  </div>
+
+  <!-- PRETRAGA -->
+  <div class="search-container">
+    <input type="text" class="search-bar" placeholder="Pretraži po naslovu..." [(ngModel)]="searchTitle" (input)="filterMovies()">
+    <input type="text" class="search-bar" placeholder="Pretraži po režiseru..." [(ngModel)]="searchDirector" (input)="filterMovies()">
+    <input type="text" class="search-bar" placeholder="Pretraži po žanru..." [(ngModel)]="searchGenre" (input)="filterMovies()">
+    <input type="date" class="search-bar" [(ngModel)]="searchYear" (change)="filterMovies()" max="9999-12-31">
+  </div>
+  
+
+  <!-- LISTA FILMOVA -->
+  <div class="svifilmovi">
+    <div class="lista" *ngFor="let film of filteredFilmovi">
+      <div class="film">
+
+        <div class="filmgore">
+          <div class="film-hover"
+               (mouseover)="hoveredFilm = film"
+               (mouseleave)="hoveredFilm = null"
+               (click)="openFilmDetails(film)">
+            <img [src]="getPoster(film)" alt="{{ getTitle(film) }}">
+            <div class="overlay" *ngIf="hoveredFilm === film">Više informacija</div>
+          </div>
+        </div>
+
+        <div class="filmdole">
+          <div class="film-info">
+            <h2>{{ getTitle(film) }}</h2>
+
+            <!-- Rezervacija -->
+            <a *ngIf="isLoggedIn"
+               [attr.href]="'/rezervacija/' + getTitle(film)"
+               class="rezervisi-button">
+              <i class="fa-solid fa-ticket"></i> Rezerviši
+            </a>
+            <a *ngIf="!isLoggedIn"
+               [attr.href]="'/login'"
+               class="rezervisi-button">
+              <i class="fa-solid fa-ticket"></i> Rezerviši
+            </a>
+
+            <!-- OWNER akcije -->
+            <div *ngIf="isOwner" class="owner-actions" style="margin-top:8px; display:flex; gap:8px;">
+              <button class="rezervisi-button" (click)="editFilm(film)">Izmeni</button>
+              <button class="rezervisi-button" (click)="deleteFilm(film)">Obriši</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <!-- ======= EDITOR TERMINA (vidi ga samo owner) ======= -->
+<div class="modal" *ngIf="editingOpen" (click)="closeEditor()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <button class="close" (click)="closeEditor()">×</button>
+
+    <h2 style="margin-top:0">Uredi termine – {{ getTitle(editingFilm) }}</h2>
+    <div *ngIf="!editingLocalId" style="color:#f5c518; margin:8px 0;">
+      Ovaj film nije u lokalnoj bazi. Klikni “Importuj iz API-ja”, pa pokušaj ponovo.
+    </div>
+
+    <div *ngIf="editingLocalId">
+      <!-- Postojeći termini -->
+      <h3>Postojeći termini</h3>
+      <div *ngIf="screenings.length === 0" style="color:#aaa">Još nema termina.</div>
+      <ul class="screening-list" *ngIf="screenings.length > 0">
+        <li *ngFor="let s of screenings">
+          <span>
+            {{ s.starts_at }} — {{ s.hall || 'Sala' }}
+            | Std: {{ s.base_price_std }}€ | VIP: {{ s.base_price_vip }}€
+            | {{ s.is_active ? 'Aktivan' : 'Neaktivan' }}
+          </span>
+          <button class="btn-danger" (click)="removeScreening(s.id)">Obriši</button>
+        </li>
+      </ul>
+
+      <hr>
+
+      <!-- Novi termin -->
+      <h3>Novi termin</h3>
+      <form class="editor-grid">
+        <label>Datum
+          <input type="date" [(ngModel)]="newScreening.date" name="ns_date">
+        </label>
+        <label>Vreme
+          <input type="time" [(ngModel)]="newScreening.time" name="ns_time">
+        </label>
+        <label>Sala
+          <input type="text" [(ngModel)]="newScreening.hall" name="ns_hall">
+        </label>
+        <label>Standard €
+          <input type="number" step="0.01" [(ngModel)]="newScreening.base_price_std" name="ns_std">
+        </label>
+        <label>VIP €
+          <input type="number" step="0.01" [(ngModel)]="newScreening.base_price_vip" name="ns_vip">
+        </label>
+        
+      </form>
+
+      <button class="btn-primary" (click)="saveScreening()">Sačuvaj termin</button>
+    </div>
+  </div>
+</div>
+
+
+  <!-- MOJE REZERVACIJE -->
+  <div *ngIf="rezervisaniFilmovi.length > 0" class="rezervisani-container">
+    <h2><i class="fa-solid fa-ticket"></i> Moje rezervacije</h2>
+    <ul class="rezervisani-list">
+      <li *ngFor="let film of rezervisaniFilmovi">
+        {{ film.title }}
+        <button class="otkazi-button" (click)="otkaziRezervaciju(film.title)">Otkazi</button>
+      </li>
+    </ul>
+  </div>
+
+  <!-- MODAL DETALJA + RECENZIJE -->
+  <div *ngIf="selectedFilm" class="modal" (click)="closeModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <span class="close" (click)="closeModal()">&times;</span>
+
+      <h2 class="modal-title">
+        {{ getTitle(selectedFilm) }}
+        <!--<span class="average-rating">⭐ {{ averageRating.toFixed(1) }}</span>-->
+      </h2>
+
+      <img class="modal-img-small" [src]="getPoster(selectedFilm)" alt="{{ getTitle(selectedFilm) }}">
+
+      <p><strong>Režiser:</strong> {{ getDirector(selectedFilm) }}</p>
+      <p><strong>Godina:</strong> {{ getYear(selectedFilm) }}</p>
+      <p><strong>Žanr:</strong> {{ getGenres(selectedFilm) }}</p>
+      <p><strong>Opis:</strong> {{ getDescription(selectedFilm) }}</p>
+
+      <hr>
+
+      <div class="review-container">
+        <h3>Oceni film:</h3>
+
+        <div class="rating-box">
+          <label for="rating">Ocena:</label>
+          <select id="rating" [(ngModel)]="selectedRating">
+            <option *ngFor="let r of [1,2,3,4,5]" [value]="r">{{ r }}</option>
+          </select>
+        </div>
+
+        <div class="comment-box">
+          <label for="comment">Komentar:</label>
+          <textarea id="comment" [(ngModel)]="selectedComment" placeholder="Napišite komentar..."></textarea>
+        </div>
+
+        <button class="save-button" (click)="submitReview()">💾 Sačuvaj</button>
+      </div>
+
+      <hr>
+
+      <h3>Komentari:</h3>
+      <ul class="comments-list" *ngIf="filmReviews.length > 0; else noReviews">
+        <li *ngFor="let review of filmReviews">
+          <strong>Ocena:</strong> {{ review.rating }} ⭐ - {{ review.comment }} | {{ review.username }}
+        </li>
+      </ul>
+      <ng-template #noReviews>
+        <p style="color:#aaa; font-style:italic;">Trenutno nema komentara za ovaj film.</p>
+      </ng-template>
+    </div>
+  </div>
+
+</div>
